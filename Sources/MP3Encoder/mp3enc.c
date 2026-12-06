@@ -272,6 +272,11 @@ static void analyze_granule(mp3enc_ctx *ctx, int ch, const float pcm576[576], do
             xr[idx_b] = -ctx->alias_ca[i] * a + ctx->alias_cs[i] * b;
         }
     }
+    /* 4. Zero inaudible ultrasonic bins (> ~17.5 kHz) so bit budget focuses on audible audio */
+    int cutoff_line = (ctx->sample_rate == 48000) ? 420 : ((ctx->sample_rate == 44100) ? 456 : 576);
+    for (int i = cutoff_line; i < 576; i++) {
+        xr[i] = 0.0;
+    }
 }
 
 /* Count Huffman bits for a big_values region [start..end) using table desc */

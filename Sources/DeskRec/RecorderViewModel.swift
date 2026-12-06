@@ -10,6 +10,12 @@ final class RecorderViewModel: ObservableObject {
     @Published var bitrateKbps: Int {
         didSet { UserDefaults.standard.set(bitrateKbps, forKey: "DeskRec.bitrateKbps") }
     }
+    @Published var gainMode: GainMode {
+        didSet {
+            UserDefaults.standard.set(gainMode.rawValue, forKey: "DeskRec.gainMode")
+            recorder.updateGainMode(gainMode)
+        }
+    }
     @Published var outputFolderURL: URL {
         didSet { UserDefaults.standard.set(outputFolderURL.path, forKey: "DeskRec.outputFolder") }
     }
@@ -27,6 +33,13 @@ final class RecorderViewModel: ObservableObject {
     init() {
         let savedBitrate = UserDefaults.standard.integer(forKey: "DeskRec.bitrateKbps")
         self.bitrateKbps = [128, 192, 256, 320].contains(savedBitrate) ? savedBitrate : 192
+
+        if let savedGain = UserDefaults.standard.string(forKey: "DeskRec.gainMode"),
+           let mode = GainMode(rawValue: savedGain) {
+            self.gainMode = mode
+        } else {
+            self.gainMode = .auto
+        }
 
         if let savedPath = UserDefaults.standard.string(forKey: "DeskRec.outputFolder"),
            FileManager.default.fileExists(atPath: savedPath) {
@@ -63,7 +76,7 @@ final class RecorderViewModel: ObservableObject {
         let targetURL = outputFolderURL.appendingPathComponent(filename)
 
         do {
-            try recorder.start(outputURL: targetURL, bitrateKbps: bitrateKbps)
+            try recorder.start(outputURL: targetURL, bitrateKbps: bitrateKbps, gainMode: gainMode)
             isRecording = true
             startDate = Date()
             elapsedSeconds = 0

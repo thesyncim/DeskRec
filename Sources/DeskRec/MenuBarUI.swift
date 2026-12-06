@@ -70,8 +70,23 @@ struct MenuBarPopoverView: View {
 
             Divider()
 
-            // Settings: Bitrate & Save Folder
+            // Settings: Volume Boost, Bitrate & Save Folder
             VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Volume Boost")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $viewModel.gainMode) {
+                        ForEach(GainMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 118)
+                }
+
                 HStack {
                     Text("MP3 Bitrate")
                         .font(.system(size: 12))
@@ -84,7 +99,7 @@ struct MenuBarPopoverView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
-                    .frame(width: 105)
+                    .frame(width: 118)
                     .disabled(viewModel.isRecording)
                 }
 

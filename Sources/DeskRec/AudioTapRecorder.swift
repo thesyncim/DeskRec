@@ -3,6 +3,36 @@ import CoreAudio
 import Foundation
 import os
 
+enum GainMode: String, CaseIterable, Identifiable {
+    case auto = "auto"
+    case db0 = "0"
+    case db6 = "6"
+    case db12 = "12"
+    case db18 = "18"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .auto: return "Auto Boost"
+        case .db0:  return "0 dB (Raw)"
+        case .db6:  return "+6 dB (2×)"
+        case .db12: return "+12 dB (4×)"
+        case .db18: return "+18 dB (8×)"
+        }
+    }
+
+    var linearMultiplier: Float {
+        switch self {
+        case .auto: return 1.0
+        case .db0:  return 1.0
+        case .db6:  return 2.0
+        case .db12: return 4.0
+        case .db18: return 8.0
+        }
+    }
+}
+
 enum RecorderError: LocalizedError {
     case tapCreationFailed(OSStatus)
     case formatQueryFailed(OSStatus)
@@ -121,6 +151,8 @@ final class AudioTapRecorder: @unchecked Sendable {
 
     private let levelLock = OSAllocatedUnfairLock()
     private var latestLevel: Float = 0.0
+    private var gainMode: GainMode = .auto
+    private var agcGain: Float = 2.0
 
     private var isRunning: Bool = false
 
@@ -129,8 +161,18 @@ final class AudioTapRecorder: @unchecked Sendable {
         levelLock.withLock { latestLevel }
     }
 
-    func start(outputURL: URL, bitrateKbps: Int) throws {
+    func updateGainMode(_ mode: GainMode) {
+        levelLock.withLock {
+            self.gainMode = mode
+        }
+    }
+
+    func start(outputURL: URL, bitrateKbps: Int, gainMode: GainMode = .auto) throws {
         guard !isRunning else { return }
+        levelLock.withLock {
+            self.gainMode = gainMode
+        }
+        self.agcGain = 2.0
 
         // 1. Create a global stereo process tap excluding no processes (captures all desktop audio).
         //    muteBehavior = .unmuted keeps normal speaker playback working while capturing
@@ -264,20 +306,6 @@ final class AudioTapRecorder: @unchecked Sendable {
 
                 guard frames > 0 else { return }
 
-                // Compute RMS level for UI meter
-                var sumSq: Float = 0.0
-                for i in 0..<(frames * 2) {
-                    let s = scratchPtr[i]
-                    sumSq += s * s
-                }
-                let rms = sqrtf(sumSq / Float(frames * 2))
-                // Map RMS to perceptual 0..1 bar
-                let db = 20.0 * log10f(max(rms, 1e-5))
-                let normalized = max(0.0, min(1.0, (db + 55.0) / 55.0))
-                self.levelLock.withLock {
-                    self.latestLevel = self.latestLevel * 0.65 + normalized * 0.35
-                }
-
                 let bufPtr = UnsafeBufferPointer(start: scratchPtr, count: frames * 2)
                 self.ringBuffer.push(interleavedStereo: bufPtr)
             }
@@ -365,11 +393,60 @@ final class AudioTapRecorder: @unchecked Sendable {
         return saved
     }
 
+    private static func softLimit(_ x: Float) -> Float {
+        let a = abs(x)
+        if a <= 0.85 { return x }
+        let limited = 0.85 + 0.15 * tanhf((a - 0.85) / 0.15)
+        return x < 0 ? -limited : limited
+    }
+
+    private func applyGainAndMeter(samples: inout [Float], count: Int) {
+        guard count > 0 else { return }
+        let mode = levelLock.withLock { self.gainMode }
+
+        // Measure pre-gain RMS
+        var sumSq: Float = 0.0
+        for i in 0..<count {
+            let s = samples[i]
+            sumSq += s * s
+        }
+        let rms = sqrtf(sumSq / Float(count))
+
+        let gain: Float
+        if mode == .auto {
+            // Smooth Automatic Gain Control targeting -12 dBFS (RMS 0.25) with noise gate at -55 dBFS
+            if rms > 0.0018 {
+                let desired = min(10.0, max(1.0, 0.25 / rms))
+                let alpha: Float = (desired < agcGain) ? 0.35 : 0.08
+                agcGain += alpha * (desired - agcGain)
+            }
+            gain = agcGain
+        } else {
+            gain = mode.linearMultiplier
+        }
+
+        var postSumSq: Float = 0.0
+        for i in 0..<count {
+            let boosted = Self.softLimit(samples[i] * gain)
+            samples[i] = boosted
+            postSumSq += boosted * boosted
+        }
+
+        let postRms = sqrtf(postSumSq / Float(count))
+        let db = 20.0 * log10f(max(postRms, 1e-5))
+        let normalized = max(0.0, min(1.0, (db + 55.0) / 55.0))
+        levelLock.withLock {
+            self.latestLevel = self.latestLevel * 0.55 + normalized * 0.45
+        }
+    }
+
     @discardableResult
     private func drainAndEncode(popBuf: inout [Float], mp3Buf: inout [UInt8]) -> Int {
         guard let enc = encoder, let fh = fileHandle else { return 0 }
         let popped = ringBuffer.pop(into: &popBuf, maxSamples: 8192 * 2)
         guard popped > 0 else { return 0 }
+
+        applyGainAndMeter(samples: &popBuf, count: popped)
 
         let inFrames = popped / 2
         if abs(sourceSampleRate - Double(targetSampleRate)) < 1.0 {
