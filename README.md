@@ -2,9 +2,19 @@
 
 A tiny, **zero-dependency** native macOS menu bar app that records your entire desktop audio directly to `.mp3` — **even when your speakers are muted or set to zero volume**.
 
-## Download (No Terminal Needed)
+## Install (Easiest — No Security Warnings)
 
-1. Download the latest **`DeskRec.dmg`** from [GitHub Releases](https://github.com/thesyncim/DeskRec/releases/latest).
+Open **Terminal** and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thesyncim/DeskRec/main/install.sh | sh
+```
+
+This downloads the Universal binary (Apple Silicon + Intel) from the latest GitHub Release, installs `DeskRec.app` into `/Applications`, and opens it in your menu bar.
+
+### Or Manual `.dmg` Download (No Terminal)
+
+1. Download **`DeskRec.dmg`** from [GitHub Releases](https://github.com/thesyncim/DeskRec/releases/latest).
 2. Open the `.dmg` and drag **DeskRec** into **Applications**.
 3. **First launch only:** Double-click **DeskRec** in Applications. Because it is not notarized with a paid Apple Developer account, macOS will show a warning — click **Done**, then open **System Settings → Privacy & Security**, scroll to the bottom, and click **Open Anyway**.
 4. Click the waveform icon in the menu bar and click **Start Recording** (allow **System Audio Recording** when macOS asks).

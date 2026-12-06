@@ -61,8 +61,9 @@ dmg: universal
 	@rm -rf $(BUILD_DIR)/dmg-stage
 	@echo "Created $(BUILD_DIR)/$(APP_NAME).dmg"
 
-zip: app
-	cd $(BUILD_DIR) && zip -r -y $(APP_NAME).zip $(APP_NAME).app
+zip: universal
+	@rm -f $(BUILD_DIR)/$(APP_NAME).zip
+	ditto -c -k --sequesterRsrc --keepParent $(APP_BUNDLE) $(BUILD_DIR)/$(APP_NAME).zip
 	@echo "Created $(BUILD_DIR)/$(APP_NAME).zip"
 
 test:
