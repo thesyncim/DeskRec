@@ -17,7 +17,7 @@ SWIFT_SRCS := Sources/DeskRec/AudioTapRecorder.swift \
 
 FRAMEWORKS := -framework AppKit -framework SwiftUI -framework CoreAudio -framework AudioToolbox -framework Combine
 
-.PHONY: all app universal test zip clean
+.PHONY: all app universal dmg test zip clean
 
 all: app
 
@@ -51,6 +51,15 @@ universal: Resources/Info.plist $(C_SRC) $(C_HDR) $(SWIFT_SRCS)
 	cp Resources/Info.plist $(APP_BUNDLE)/Contents/Info.plist
 	codesign --force --deep --sign - $(APP_BUNDLE)
 	@echo "Built universal $(APP_BUNDLE) (arm64 + x86_64)."
+
+dmg: universal
+	@rm -rf $(BUILD_DIR)/dmg-stage $(BUILD_DIR)/$(APP_NAME).dmg
+	@mkdir -p $(BUILD_DIR)/dmg-stage
+	cp -R $(APP_BUNDLE) $(BUILD_DIR)/dmg-stage/
+	ln -s /Applications $(BUILD_DIR)/dmg-stage/Applications
+	hdiutil create -volname "$(APP_NAME)" -srcfolder $(BUILD_DIR)/dmg-stage -ov -format UDZO $(BUILD_DIR)/$(APP_NAME).dmg
+	@rm -rf $(BUILD_DIR)/dmg-stage
+	@echo "Created $(BUILD_DIR)/$(APP_NAME).dmg"
 
 zip: app
 	cd $(BUILD_DIR) && zip -r -y $(APP_NAME).zip $(APP_NAME).app

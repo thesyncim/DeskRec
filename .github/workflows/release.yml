@@ -1,0 +1,42 @@
+name: Release DeskRec
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run MP3 encoder verification test
+        run: make test
+
+      - name: Build Universal DeskRec.dmg
+        run: make dmg
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          DMG_NAME="DeskRec-${TAG#v}.dmg"
+          cp build/DeskRec.dmg "build/${DMG_NAME}"
+          gh release create "${TAG}" "build/${DMG_NAME}" \
+            --title "DeskRec ${TAG}" \
+            --notes-file - <<'EOF'
+          ## Download & Install (macOS 14.2+)
+
+          1. Download **`DeskRec.dmg`** below and open it.
+          2. Drag **DeskRec** into your **Applications** folder.
+          3. **First launch only:** Double-click **DeskRec** in Applications. If macOS says it cannot verify the developer, click **Done**, then open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+          4. Click the waveform icon in your menu bar and hit **Start Recording** (grant **System Audio Recording** when prompted).
+
+          Works on both Apple Silicon and Intel Macs — captures full desktop audio to `.mp3` even when speakers are muted or at 0% volume.
+          EOF
